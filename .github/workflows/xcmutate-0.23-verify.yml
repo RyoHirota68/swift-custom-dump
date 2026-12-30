@@ -1,0 +1,30 @@
+name: xcmutate 0.23.0 verify
+on:
+  push:
+    branches: [xcmutate-0.23-verify]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    container: swift:6.4
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Without the change
+        run: |
+          swift test --filter DiffTests.testDifferentTypes 2>&1 | grep -vE "^(\[|Compiling|Building|Fetching|Cloning|Computing|Resolving|Creating|Working copy|Write|Emitting|Linking)" | tail -25; echo "exit=$?"
+      - name: With line 79 of Diff.swift removed (the append of " as Float")
+        continue-on-error: true
+        run: |
+          sed -n 79p Sources/CustomDump/Diff.swift
+          sed -i '79s/.*/          \/\/ removed/' Sources/CustomDump/Diff.swift
+          sed -n 77,81p Sources/CustomDump/Diff.swift
+          set +e
+          swift test --filter DiffTests.testDifferentTypes > /tmp/out.txt 2>&1; code=$?
+          grep -vE "^(\[|Compiling|Building|Write|Emitting|Linking)" /tmp/out.txt | tail -40
+          echo "swift test exit=$code"
+          git checkout Sources/CustomDump/Diff.swift
